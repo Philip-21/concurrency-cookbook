@@ -34,8 +34,6 @@
 // # Tune it
 // go run . -workers=4 -jobs=10000 -dur=10ms
 
-
-
 // | Metric           | Bounded    | Unbounded  | Ratio       |
 // |------------------|------------|------------|-------------|
 // | Jobs processed   | 5000       | 4999 ⚠️    | —           |
@@ -261,32 +259,30 @@ var (
 	stopOnce sync.Once
 )
 
+// An observability helper — it watches the running process and records the highest number of goroutines that ever existed at the same time while your work runs.
 func startGoroutineSampler(interval time.Duration) func() {
 	stopCh = make(chan struct{})
-	stopOnce = sync.Once{}
 
 	go func() {
-		t := time.NewTicker(interval)
+		t := time.NewTicker(interval) // fire every 10ms
 		defer t.Stop()
 		for {
 			select {
-			case <-t.C:
-				n := int64(runtime.NumGoroutine())
+			case <-t.C: // every 10ms:
+				n := int64(runtime.NumGoroutine()) // how many goroutines NOW?
 				for {
 					old := atomic.LoadInt64(&peakG)
 					if n <= old || atomic.CompareAndSwapInt64(&peakG, old, n) {
-						break
+						break // keep the max
 					}
 				}
-			case <-stopCh:
+			case <-stopCh: // caller said stop
 				return
 			}
 		}
 	}()
 
-	return func() {
-		stopOnce.Do(func() { close(stopCh) })
-	}
+	return func() { stopOnce.Do(func() { close(stopCh) }) } // the stop function
 }
 
 func peakGoroutines() int64 {
